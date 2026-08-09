@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Turntable — Music Player</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  /* ============================================
+     TOKENS
+     Palette: near-black eggplant body, brass tonearm,
+     record black, ivory text, rose progress accent
+     ============================================ */
+  :root{
+    --void:     #15121A;
+    --panel:    #1E1A25;
+    --panel-hi: #262130;
+    --vinyl:    #0C0A0F;
+    --brass:    #C9A227;
+    --brass-dim:#6b5a1c;
+    --ivory:    #ECE6DC;
+    --ivory-dim:#948C97;
+    --rose:     #DE6A82;
+    --radius:   16px;
+  }
+
+  *{ box-sizing:border-box; }
+
+  body{
+    margin:0;
+    min-height:100vh;
+    background:
+      radial-gradient(ellipse at top, #241f2d 0%, var(--void) 62%);
+    color:var(--ivory);
+    font-family:'Inter', sans-serif;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:32px 16px;
+  }
+
+  .rig{ width:100%; max-width:420px; }
+
+  .eyebrow{
+    font-family:'JetBrains Mono', monospace;
+    font-size:0.68rem;
+    letter-spacing:0.3em;
+    text-transform:uppercase;
+    color:var(--brass);
+    margin:0 0 10px 6px;
+  }
+
+  /* ============================================
+     PLAYER CARD
+     ============================================ */
+  .player{
+    background:var(--panel);
+    border:1px solid #2B2534;
+    border-radius:24px;
+    padding:26px 24px 20px;
+    box-shadow:0 40px 90px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.03);
+  }
+
+  /* ---- turntable stage ---- */
+  .stage{
+    position:relative;
+    display:flex;
+    justify-content:center;
+    padding:8px 0 22px;
+  }
+
+  .platter{
+    width:190px; height:190px;
+    border-radius:50%;
+    position:relative;
+  }
+
+  .record{
+    width:100%; height:100%;
+    border-radius:50%;
+    background:
+      radial-gradient(circle at center, var(--panel-hi) 0 13%, var(--vinyl) 14% 15%,
+        var(--vinyl) 15%),
+      repeating-radial-gradient(circle at center, #17131c 0 3px, #0f0c13 3px 6px);
+    box-shadow:0 18px 40px rgba(0,0,0,0.5), inset 0 0 0 1px #2b2534;
+    animation:spin 6s linear infinite;
+    animation-play-state:paused;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .record.spinning{ animation-play-state:running; }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+
+  .label{
+    width:34%; height:34%;
+    border-radius:50%;
+    background:var(--cover-a, #C9A227);
+    background-image:var(--cover-img, none);
+    background-size:cover;
+    background-position:center;
+    display:flex; align-items:center; justify-content:center;
+    box-shadow:0 0 0 2px var(--vinyl), 0 0 0 3px #3a3345;
+  }
+  .label::after{
+    content:"";
+    width:14%; height:14%;
+    min-width:6px; min-height:6px;
+    border-radius:50%;
+    background:var(--vinyl);
+  }
+
+  /* ---- tonearm ---- */
+  .tonearm{
+    position:absolute;
+    top:-6px; right:6px;
+    width:78px; height:78px;
+    transform-origin:88% 12%;
+    transform:rotate(-28deg);
+    transition:transform 0.5s cubic-bezier(.3,.9,.3,1.2);
+    pointer-events:none;
+  }
+  .tonearm.down{ transform:rotate(2deg); }
+  .tonearm svg{ width:100%; height:100%; overflow:visible; }
+
+  /* ============================================
+     TRACK INFO
+     ============================================ */
+  .meta{ text-align:center; padding:0 4px 18px; }
+  .title{
+    font-family:'Fraunces', serif;
+    font-size:1.5rem;
+    font-weight:600;
+    margin:0 0 4px;
+    letter-spacing:0.01em;
+  }
+  .artist{
+    color:var(--ivory-dim);
+    font-size:0.9rem;
+    margin:0;
+  }
+
+  /* ============================================
+     PROGRESS
+     ============================================ */
+  .progress-row{
+    display:flex; align-items:center; gap:10px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:0.7rem;
+    color:var(--ivory-dim);
+    margin-bottom:18px;
+  }
+  .bar{
+    position:relative;
+    flex:1;
+    height:6px;
+    background:#332C3D;
+    border-radius:999px;
+    cursor:pointer;
+  }
+  .bar-fill{
+    position:absolute; left:0; top:0; bottom:0;
+    width:0%;
+    background:linear-gradient(90deg, var(--brass), var(--rose));
+    border-radius:999px;
+  }
+  .bar-handle{
+    position:absolute; top:50%; left:0%;
+    width:12px; height:12px;
+    background:var(--ivory);
+    border-radius:50%;
+    transform:translate(-50%, -50%);
+    box-shadow:0 0 0 3px rgba(222,106,130,0.25);
+    opacity:0;
+    transition:opacity 0.2s ease;
+  }
+  .bar:hover .bar-handle{ opacity:1; }
+
+  /* ============================================
+     CONTROLS
+     ============================================ */
+  .controls{
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:18px;
+    margin-bottom:20px;
+  }
+  .ctrl-btn{
+    background:none;
+    border:none;
+    color:var(--ivory);
+    cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
+    padding:8px;
+    transition:color 0.2s ease, transform 0.1s ease;
+  }
+  .ctrl-btn:hover{ color:var(--brass); }
+  .ctrl-btn:active{ transform:scale(0.9); }
+  .ctrl-btn:focus-visible{ outline:2px solid var(--brass); outline-offset:3px; border-radius:6px; }
+  .ctrl-btn svg{ width:20px; height:20px; }
+
+  .play-btn{
+    width:54px; height:54px;
+    border-radius:50%;
+    background:var(--brass);
+    color:var(--vinyl);
+  }
+  .play-btn:hover{ background:#dbb43a; color:var(--vinyl); }
+  .play-btn svg{ width:22px; height:22px; }
+
+  /* ============================================
+     VOLUME
+     ============================================ */
+  .volume-row{
+    display:flex; align-items:center; gap:10px;
+    padding:0 4px 20px;
+  }
+  .volume-row svg{ width:16px; height:16px; color:var(--ivory-dim); flex-shrink:0; }
+  input[type="range"].volume{
+    -webkit-appearance:none;
+    flex:1;
+    height:4px;
+    background:#332C3D;
+    border-radius:999px;
+    outline:none;
+  }
+  input[type="range"].volume::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    width:13px; height:13px;
+    border-radius:50%;
+    background:var(--ivory);
+    cursor:pointer;
+    box-shadow:0 0 0 3px rgba(201,162,39,0.25);
+  }
+  input[type="range"].volume::-moz-range-thumb{
+    width:13px; height:13px; border:none; border-radius:50%;
+    background:var(--ivory); cursor:pointer;
+  }
+
+  /* ============================================
+     PLAYLIST
+     ============================================ */
+  .playlist-head{
+    display:flex; align-items:center; justify-content:space-between;
+    padding:14px 4px 10px;
+    border-top:1px dashed #2E2837;
+  }
+  .playlist-head h2{
+    font-family:'JetBrains Mono', monospace;
+    font-size:0.68rem;
+    letter-spacing:0.24em;
+    text-transform:uppercase;
+    color:var(--ivory-dim);
+    margin:0;
+    font-weight:500;
+  }
+  .autoplay-toggle{
+    display:flex; align-items:center; gap:8px;
+    font-family:'JetBrains Mono', monospace;
+    font-size:0.68rem;
+    color:var(--ivory-dim);
+    letter-spacing:0.05em;
+    cursor:pointer;
+    user-select:none;
+  }
+  .switch{
+    width:32px; height:18px;
+    border-radius:999px;
+    background:#332C3D;
+    position:relative;
+    transition:background 0.2s ease;
+    flex-shrink:0;
+  }
+  .switch::after{
+    content:"";
+    position:absolute; top:2px; left:2px;
+    width:14px; height:14px;
+    border-radius:50%;
+    background:var(--ivory-dim);
+    transition:transform 0.2s ease, background 0.2s ease;
+  }
+  .autoplay-toggle input{ display:none; }
+  .autoplay-toggle input:checked + .switch{ background:var(--brass-dim); }
+  .autoplay-toggle input:checked + .switch::after{
+    transform:translateX(14px);
+    background:var(--brass);
+  }
+
+  .playlist{
+    list-style:none;
+    margin:6px 0 0;
+    padding:0;
+    max-height:220px;
+    overflow-y:auto;
+  }
+  .playlist::-webkit-scrollbar{ width:6px; }
+  .playlist::-webkit-scrollbar-thumb{ background:#332C3D; border-radius:999px; }
+
+  .track{
+    display:flex; align-items:center; gap:12px;
+    padding:9px 6px;
+    border-radius:10px;
+    cursor:pointer;
+    transition:background 0.15s ease;
+  }
+  .track:hover{ background:var(--panel-hi); }
+  .track.active{ background:var(--panel-hi); }
+  .track.active .track-title{ color:var(--brass); }
+
+  .track-num{
+    font-family:'JetBrains Mono', monospace;
+    font-size:0.72rem;
+    color:var(--ivory-dim);
+    width:18px;
+    text-align:center;
+    flex-shrink:0;
+  }
+  .track.active .track-num{ color:var(--brass); }
+  .track-swatch{
+    width:34px; height:34px;
+    border-radius:8px;
+    flex-shrink:0;
+    background-size:cover;
+    background-position:center;
+  }
+  .track-text{ flex:1; min-width:0; }
+  .track-title{
+    font-size:0.85rem;
+    font-weight:500;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .track-artist{
+    font-size:0.74rem;
+    color:var(--ivory-dim);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .track-dur{
+    font-family:'JetBrains Mono', monospace;
+    font-size:0.7rem;
+    color:var(--ivory-dim);
+    flex-shrink:0;
+  }
+  .track.playing-icon::before{
+    content:"♪";
+    color:var(--brass);
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .record{ animation:none !important; }
+    *{ transition-duration:0.01ms !important; }
+  }
+</style>
+</head>
+<body>
+
+<div class="rig">
+  <p class="eyebrow">Side A · Now Spinning</p>
+
+  <div class="player">
+
+    <div class="stage">
+      <div class="platter">
+        <div class="record" id="record">
+          <div class="label" id="label"></div>
+        </div>
+        <div class="tonearm" id="tonearm">
+          <svg viewBox="0 0 78 78" fill="none">
+            <circle cx="66" cy="10" r="7" fill="#2B2534" stroke="#3a3345" stroke-width="2"/>
+            <line x1="66" y1="10" x2="14" y2="66" stroke="#C9A227" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="14" cy="66" r="3.2" fill="#ECE6DC"/>
+          </svg>
+        </div>
+      </div>
+    </div>
+
+    <div class="meta">
+      <h1 class="title" id="titleEl">—</h1>
+      <p class="artist" id="artistEl">—</p>
+    </div>
+
+    <div class="progress-row">
+      <span id="curTime">0:00</span>
+      <div class="bar" id="bar">
+        <div class="bar-fill" id="barFill"></div>
+        <div class="bar-handle" id="barHandle"></div>
+      </div>
+      <span id="durTime">0:00</span>
+    </div>
+
+    <div class="controls">
+      <button class="ctrl-btn" id="prevBtn" aria-label="Previous track">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zM20 6L9 12l11 6z"/></svg>
+      </button>
+      <button class="ctrl-btn play-btn" id="playBtn" aria-label="Play">
+        <svg id="playIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+      </button>
+      <button class="ctrl-btn" id="nextBtn" aria-label="Next track">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM4 6l11 6L4 18z"/></svg>
+      </button>
+    </div>
+
+    <div class="volume-row">
+      <svg id="volIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M3 10v4h4l5 5V5L7 10H3z"/></svg>
+      <input type="range" class="volume" id="volume" min="0" max="100" value="70" aria-label="Volume">
+    </div>
+
+    <div class="playlist-head">
+      <h2>Playlist</h2>
+      <label class="autoplay-toggle">
+        Autoplay
+        <input type="checkbox" id="autoplay" checked>
+        <span class="switch"></span>
+      </label>
+    </div>
+    <ul class="playlist" id="playlist"></ul>
+
+  </div>
+</div>
+
+<audio id="audio" preload="metadata"></audio>
+
+<script>
+/* ============================================
+   DATA
+   Demo tracks (SoundHelix royalty-free test audio).
+   Swap `src` and `cover` for your own.
+   ============================================ */
+const TRACKS = [
+  {
+    title: "Drift Sequence",
+    artist: "Loom & Wire",
+    src: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
+    cover: "https://picsum.photos/seed/turntable1/200/200",
+    color: "#C9A227"
+  },
+  {
+    title: "Low Static",
+    artist: "Bellhouse",
+    src: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3",
+    cover: "https://picsum.photos/seed/turntable2/200/200",
+    color: "#DE6A82"
+  },
+  {
+    title: "Amber Room",
+    artist: "Loom & Wire",
+    src: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3",
+    cover: "https://picsum.photos/seed/turntable3/200/200",
+    color: "#7C93A8"
+  },
+  {
+    title: "Nightbus",
+    artist: "Cathode",
+    src: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3",
+    cover: "https://picsum.photos/seed/turntable4/200/200",
+    color: "#8E6BC0"
+  },
+  {
+    title: "Paper Moon",
+    artist: "Bellhouse",
+    src: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-5.mp3",
+    cover: "https://picsum.photos/seed/turntable5/200/200",
+    color: "#4E9E82"
+  }
+];
+
+/* ============================================
+   STATE
+   ============================================ */
+let currentTrack = 0;
+let isPlaying = false;
+
+/* ============================================
+   DOM REFS
+   ============================================ */
+const audio       = document.getElementById("audio");
+const record      = document.getElementById("record");
+const label       = document.getElementById("label");
+const tonearm     = document.getElementById("tonearm");
+const titleEl     = document.getElementById("titleEl");
+const artistEl    = document.getElementById("artistEl");
+const playBtn     = document.getElementById("playBtn");
+const playIcon    = document.getElementById("playIcon");
+const prevBtn     = document.getElementById("prevBtn");
+const nextBtn     = document.getElementById("nextBtn");
+const bar         = document.getElementById("bar");
+const barFill     = document.getElementById("barFill");
+const barHandle   = document.getElementById("barHandle");
+const curTimeEl   = document.getElementById("curTime");
+const durTimeEl   = document.getElementById("durTime");
+const volumeInput = document.getElementById("volume");
+const volIcon     = document.getElementById("volIcon");
+const autoplayBox = document.getElementById("autoplay");
+const playlistEl  = document.getElementById("playlist");
+
+const ICON_PLAY  = `<path d="M8 5v14l11-7z"/>`;
+const ICON_PAUSE = `<path d="M6 5h4v14H6zM14 5h4v14h-4z"/>`;
+
+/* ============================================
+   PLAYLIST RENDER
+   ============================================ */
+function renderPlaylist(){
+  playlistEl.innerHTML = "";
+  TRACKS.forEach((track, i) => {
+    const li = document.createElement("li");
+    li.className = "track" + (i === currentTrack ? " active" : "");
+    li.innerHTML = `
+      <span class="track-num">${i === currentTrack && isPlaying ? "♪" : i + 1}</span>
+      <div class="track-swatch" style="background-image:url('${track.cover}')"></div>
+      <div class="track-text">
+        <div class="track-title">${track.title}</div>
+        <div class="track-artist">${track.artist}</div>
+      </div>
+      <span class="track-dur" data-dur-for="${i}">--:--</span>
+    `;
+    li.addEventListener("click", () => loadTrack(i, true));
+    playlistEl.appendChild(li);
+  });
+}
+
+/* ============================================
+   TRACK LOADING
+   ============================================ */
+function loadTrack(index, autoStart){
+  currentTrack = (index + TRACKS.length) % TRACKS.length;
+  const track = TRACKS[currentTrack];
+
+  audio.src = track.src;
+  titleEl.textContent = track.title;
+  artistEl.textContent = track.artist;
+  label.style.setProperty("--cover-img", `url('${track.cover}')`);
+  label.style.setProperty("--cover-a", track.color);
+
+  renderPlaylist();
+  resetProgress();
+
+  if(autoStart) play();
+  else pause();
+}
+
+/* ============================================
+   TRANSPORT
+   ============================================ */
+function play(){
+  audio.play().catch(() => {}); // autoplay may be blocked until user gesture; ignore
+  isPlaying = true;
+  record.classList.add("spinning");
+  tonearm.classList.add("down");
+  playIcon.innerHTML = ICON_PAUSE;
+  playBtn.setAttribute("aria-label", "Pause");
+  renderPlaylist();
+}
+
+function pause(){
+  audio.pause();
+  isPlaying = false;
+  record.classList.remove("spinning");
+  tonearm.classList.remove("down");
+  playIcon.innerHTML = ICON_PLAY;
+  playBtn.setAttribute("aria-label", "Play");
+  renderPlaylist();
+}
+
+function togglePlay(){ isPlaying ? pause() : play(); }
+
+function nextTrack(){ loadTrack(currentTrack + 1, true); }
+function prevTrack(){
+  // if more than 3s into the song, restart it instead of skipping back (standard player behavior)
+  if(audio.currentTime > 3){ audio.currentTime = 0; return; }
+  loadTrack(currentTrack - 1, true);
+}
+
+/* ============================================
+   PROGRESS BAR
+   ============================================ */
+function formatTime(sec){
+  if(!Number.isFinite(sec)) return "0:00";
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60).toString().padStart(2, "0");
+  return `${m}:${s}`;
+}
+
+function resetProgress(){
+  barFill.style.width = "0%";
+  barHandle.style.left = "0%";
+  curTimeEl.textContent = "0:00";
+  durTimeEl.textContent = "0:00";
+}
+
+audio.addEventListener("loadedmetadata", () => {
+  durTimeEl.textContent = formatTime(audio.duration);
+  const durEl = document.querySelector(`[data-dur-for="${currentTrack}"]`);
+  if(durEl) durEl.textContent = formatTime(audio.duration);
+});
+
+audio.addEventListener("timeupdate", () => {
+  if(!audio.duration) return;
+  const pct = (audio.currentTime / audio.duration) * 100;
+  barFill.style.width = pct + "%";
+  barHandle.style.left = pct + "%";
+  curTimeEl.textContent = formatTime(audio.currentTime);
+});
+
+audio.addEventListener("ended", () => {
+  if(autoplayBox.checked){
+    nextTrack();
+  } else {
+    pause();
+    resetProgress();
+  }
+});
+
+bar.addEventListener("click", e => {
+  const rect = bar.getBoundingClientRect();
+  const pct = Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1);
+  if(audio.duration) audio.currentTime = pct * audio.duration;
+});
+
+/* ============================================
+   VOLUME
+   ============================================ */
+volumeInput.addEventListener("input", () => {
+  audio.volume = volumeInput.value / 100;
+  volIcon.style.opacity = volumeInput.value == 0 ? 0.4 : 1;
+});
+audio.volume = volumeInput.value / 100;
+
+/* ============================================
+   EVENTS — transport buttons + keyboard
+   ============================================ */
+playBtn.addEventListener("click", togglePlay);
+nextBtn.addEventListener("click", nextTrack);
+prevBtn.addEventListener("click", prevTrack);
+
+window.addEventListener("keydown", e => {
+  if(e.target.tagName === "INPUT") return;
+  if(e.code === "Space"){ e.preventDefault(); togglePlay(); }
+  if(e.code === "ArrowRight"){ nextTrack(); }
+  if(e.code === "ArrowLeft"){ prevTrack(); }
+});
+
+/* ============================================
+   INIT
+   ============================================ */
+loadTrack(0, false);
+</script>
+
+</body>
+</html>
